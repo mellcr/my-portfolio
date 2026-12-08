@@ -95,6 +95,21 @@ const es = {
     ],
     sourcesTitle: 'Fuentes citadas',
   },
+  summary: {
+    title: 'resumen.mell',
+    note: 'Cada dato enlaza a la sección que lo respalda.',
+    rows: [
+      { k: 'rol', v: 'Assistant, Process & Data · Yape', href: '#experiencia' },
+      { k: 'experiencia', v: '1 año y medio en Yape (jun. 2025 – hoy)', href: '#experiencia' },
+      { k: 'formación', v: 'Ing. Informática, PUCP · tercio superior', href: '#formacion' },
+      { k: 'tesis', v: 'Quipu: agente analítico con LLMs', href: '#proyectos' },
+      { k: 'certificaciones', v: 'AWS Agentic AI · MCP (Anthropic) · +1 [[confirma nombres]]', href: '#formacion' },
+      { k: 'idiomas', v: 'Español nativo · Inglés avanzado', href: '#formacion' },
+      { k: 'ubicación', v: 'Lima, Perú', href: '#contacto' },
+    ],
+    ready: 'listo · baja para ver el detalle',
+  },
+  marquee: 'Tecnologías con las que trabajo',
   experience: {
     title: 'Experiencia',
     lead: 'En Yape desde junio de 2025, primero en datos de Yape Market y hoy en el equipo que planifica el trabajo de producto.',
@@ -290,6 +305,21 @@ const en: typeof es = {
     ],
     sourcesTitle: 'Cited sources',
   },
+  summary: {
+    title: 'summary.mell',
+    note: 'Every line links to the section that backs it.',
+    rows: [
+      { k: 'role', v: 'Assistant, Process & Data · Yape', href: '#experiencia' },
+      { k: 'experience', v: '1.5 years at Yape (Jun 2025 – present)', href: '#experiencia' },
+      { k: 'education', v: 'Computer Engineering, PUCP · top third', href: '#formacion' },
+      { k: 'thesis', v: 'Quipu: an LLM analytical agent', href: '#proyectos' },
+      { k: 'certifications', v: 'AWS Agentic AI · MCP (Anthropic) · +1 [[confirm names]]', href: '#formacion' },
+      { k: 'languages', v: 'Spanish (native) · English (advanced)', href: '#formacion' },
+      { k: 'location', v: 'Lima, Peru', href: '#contacto' },
+    ],
+    ready: 'ready · scroll for the details',
+  },
+  marquee: 'Technologies I work with',
   experience: {
     title: 'Experience',
     lead: 'At Yape since June 2025, first in Yape Market data and now on the team that plans product work.',

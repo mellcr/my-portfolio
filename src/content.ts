@@ -40,6 +40,7 @@ const es = {
     location: 'Lima, Perú',
     tags: ['Agentes de IA', 'Ingeniería de datos', 'Backend con Python'],
     available: 'Abierta a roles de AI y Data Engineer',
+    badge: 'Ing. Informática PUCP · Egreso 2026-2',
   },
   demo: {
     title: 'Pruébalo',
@@ -257,6 +258,7 @@ const en: typeof es = {
     location: 'Lima, Peru',
     tags: ['AI agents', 'Data engineering', 'Python backend'],
     available: 'Open to AI and Data Engineer roles',
+    badge: 'Computer Engineering, PUCP · Class of 2026',
   },
   demo: {
     title: 'Try it',

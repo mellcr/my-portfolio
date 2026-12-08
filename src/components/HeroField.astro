@@ -1,0 +1,137 @@
+---
+// Fondo del hero que "se arma": nudos que aparecen y cuerdas que se trazan entre ellos
+// hasta formar una red de datos. Después respira despacio y reacciona al cursor.
+// Con movimiento reducido se dibuja completo y quieto.
+---
+<canvas class="field" aria-hidden="true" data-field></canvas>
+
+<script>
+  const canvas = document.querySelector<HTMLCanvasElement>('[data-field]');
+  const ctx = canvas?.getContext('2d');
+  if (canvas && ctx) {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    type Node = { x: number; y: number; vx: number; vy: number; r: number; born: number; cyan: boolean };
+    type Edge = { a: number; b: number; born: number };
+    let W = 0, H = 0, nodes: Node[] = [], edges: Edge[] = [];
+    let start = performance.now();
+    let mouse = { x: -9999, y: -9999 };
+    let running = true, raf = 0;
+
+    const LINK = 165;          // distancia máxima para unir dos nudos
+    const NODE_STAGGER = 22;   // ms entre nudos al armarse
+    const EDGE_DRAW = 700;     // ms que tarda una cuerda en trazarse
+
+    function build() {
+      const rect = canvas!.getBoundingClientRect();
+      W = rect.width; H = rect.height;
+      canvas!.width = W * DPR; canvas!.height = H * DPR;
+      ctx!.setTransform(DPR, 0, 0, DPR, 0, 0);
+      const count = Math.round(Math.min(90, Math.max(28, (W * H) / 12000)));
+      // Orden de aparición: de derecha a izquierda, para que la red "crezca" desde la foto.
+      nodes = Array.from({ length: count }, () => ({
+        x: Math.random() * W, y: Math.random() * H,
+        vx: (Math.random() - 0.5) * 0.12, vy: (Math.random() - 0.5) * 0.12,
+        r: 1.2 + Math.random() * 1.8, born: 0, cyan: Math.random() < 0.14,
+      })).sort((p, q) => q.x - p.x);
+      nodes.forEach((n, i) => (n.born = i * NODE_STAGGER + Math.random() * 120));
+      edges = [];
+      for (let i = 0; i < nodes.length; i++) {
+        for (let j = i + 1; j < nodes.length; j++) {
+          const d = Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y);
+          if (d < LINK) edges.push({ a: i, b: j, born: Math.max(nodes[i].born, nodes[j].born) + 120 });
+        }
+      }
+      start = performance.now();
+    }
+
+    const ease = (t: number) => 1 - Math.pow(1 - Math.min(Math.max(t, 0), 1), 3);
+
+    function frame(now: number) {
+      const t = reduce ? 1e9 : now - start;
+      ctx!.clearRect(0, 0, W, H);
+      const settled = t > nodes.length * NODE_STAGGER + EDGE_DRAW + 400;
+
+      if (settled && !reduce) {
+        for (const n of nodes) {
+          n.x += n.vx; n.y += n.vy;
+          if (n.x < -20 || n.x > W + 20) n.vx *= -1;
+          if (n.y < -20 || n.y > H + 20) n.vy *= -1;
+        }
+      }
+
+      // Cuerdas
+      for (const e of edges) {
+        const p = ease((t - e.born) / EDGE_DRAW);
+        if (p <= 0) continue;
+        const a = nodes[e.a], b = nodes[e.b];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (settled && d > LINK * 1.15) continue;
+        const fade = Math.max(0, 1 - d / (LINK * 1.15));
+        const near = Math.max(0, 1 - Math.hypot((a.x + b.x) / 2 - mouse.x, (a.y + b.y) / 2 - mouse.y) / 220);
+        ctx!.strokeStyle = `oklch(0.72 0.16 292 / ${(0.24 + near * 0.4) * fade})`;
+        ctx!.lineWidth = 1.1;
+        ctx!.beginPath();
+        ctx!.moveTo(a.x, a.y);
+        ctx!.lineTo(a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p);
+        ctx!.stroke();
+      }
+
+      // Nudos
+      for (const n of nodes) {
+        const p = ease((t - n.born) / 450);
+        if (p <= 0) continue;
+        const near = Math.max(0, 1 - Math.hypot(n.x - mouse.x, n.y - mouse.y) / 180);
+        const r = n.r * p * (1 + near * 0.8);
+        ctx!.fillStyle = n.cyan
+          ? `oklch(0.82 0.11 210 / ${0.55 + near * 0.45})`
+          : `oklch(0.80 0.13 292 / ${0.45 + near * 0.5})`;
+        ctx!.beginPath();
+        ctx!.arc(n.x, n.y, r, 0, Math.PI * 2);
+        ctx!.fill();
+        if (near > 0.3) {
+          ctx!.fillStyle = `oklch(0.80 0.13 292 / ${near * 0.12})`;
+          ctx!.beginPath();
+          ctx!.arc(n.x, n.y, r * 4, 0, Math.PI * 2);
+          ctx!.fill();
+        }
+      }
+
+      if (running && !reduce) raf = requestAnimationFrame(frame);
+    }
+
+    build();
+    raf = requestAnimationFrame(frame);
+
+    let resizeTimer = 0;
+    new ResizeObserver(() => {
+      clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => { build(); start -= 1e6; if (reduce) frame(0); }, 150);
+    }).observe(canvas);
+
+    const host = canvas.parentElement!;
+    host.addEventListener('pointermove', (e) => {
+      const r = canvas.getBoundingClientRect();
+      mouse = { x: e.clientX - r.left, y: e.clientY - r.top };
+    });
+    host.addEventListener('pointerleave', () => (mouse = { x: -9999, y: -9999 }));
+
+    // Pausa cuando el hero no se ve o la pestaña está oculta.
+    const setRunning = (on: boolean) => {
+      if (reduce || on === running) return;
+      running = on;
+      if (on) raf = requestAnimationFrame(frame); else cancelAnimationFrame(raf);
+    };
+    new IntersectionObserver(([en]) => setRunning(en.isIntersecting)).observe(canvas);
+    document.addEventListener('visibilitychange', () => setRunning(!document.hidden));
+  }
+</script>
+
+<style>
+  .field {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent);
+    mask-image: linear-gradient(180deg, #000 70%, transparent);
+  }
+</style>

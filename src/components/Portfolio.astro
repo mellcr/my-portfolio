@@ -66,7 +66,7 @@ const L = lang === 'es'
 
     <main id="main">
       <div class="hero-band">
-        <HeroField />
+        <HeroField lang={lang} />
         {hasPending && <p class="draft wrap"><mark class="pending">{t.pendingLegend}</mark></p>}
         <section class="hero wrap" aria-labelledby="hero-name">
           <div class="hero-id">
@@ -137,6 +137,8 @@ const L = lang === 'es'
             <script type="application/json" data-term-data set:html={JSON.stringify(t.ask)} />
           </aside>
         </section>
+
+        <p class="field-caption wrap"><span class="pulse" aria-hidden="true"></span>{t.field.caption}</p>
 
         <div class="marquee" aria-label={t.summary.marquee}>
           <div class="marquee-track">
@@ -310,10 +312,14 @@ const L = lang === 'es'
                 <li class="cert">
                   <p class="cert-org">{c.org}</p>
                   <p class="entry-name" set:html={rich(c.name)} />
-                  <p class="muted" set:html={rich(c.date)} />
-                  {c.url
-                    ? <a class="cert-link" href={c.url}>{t.credentials.viewCredential}<Icon name="external" size={14} /></a>
-                    : <p class="muted"><mark class="pending">{lang === 'es' ? 'enlace a la credencial' : 'credential link'}</mark></p>}
+                  {c.status === 'done'
+                    ? <>
+                        {c.date && <p class="muted">{c.date}</p>}
+                        {c.url
+                          ? <a class="cert-link" href={c.url}>{t.credentials.viewCredential}<Icon name="external" size={14} /></a>
+                          : <p class="muted"><mark class="pending">{lang === 'es' ? 'enlace a la credencial' : 'credential link'}</mark></p>}
+                      </>
+                    : <p class="cert-progress"><span aria-hidden="true"></span>{t.credentials.inProgress}</p>}
                 </li>
               ))}
             </ul>
@@ -389,6 +395,7 @@ const L = lang === 'es'
           if (!q) return;
           history.unshift(raw); hIdx = -1;
           if (data.clearKeys.some((k) => norm(k) === q)) { log.innerHTML = ''; return; }
+          window.dispatchEvent(new CustomEvent('mell:ask'));
           const cmd = data.commands.find((c) => c.keys.some((k) => q === norm(k) || q.includes(norm(k))));
           const li = document.createElement('li');
           const asked = document.createElement('p');
@@ -595,6 +602,13 @@ const L = lang === 'es'
     .avatar { width: 104px; }
   }
 
+  .field-caption {
+    position: relative; z-index: 1; display: flex; align-items: center; gap: 0.6rem;
+    padding-bottom: 1.1rem; font: 400 0.78rem/1.5 var(--mono); color: var(--ink-muted); max-width: 100%;
+  }
+  .pulse { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--violet-400); box-shadow: 0 0 10px var(--violet-400); animation: beat 1.7s ease-in-out infinite; }
+  @keyframes beat { 50% { opacity: 0.35; transform: scale(0.7); } }
+  @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
   /* Cinta de tecnologías */
   .marquee {
     position: relative; z-index: 1; overflow: hidden;
@@ -751,6 +765,8 @@ const L = lang === 'es'
   .certs { list-style: none; padding: 0; display: grid; gap: 0.75rem; }
   .cert { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: 1rem 1.2rem; display: grid; gap: 0.25rem; box-shadow: var(--shadow-sm); }
   .cert-org { font: 500 0.75rem var(--mono); color: var(--cyan-700); }
+  .cert-progress { display: inline-flex; align-items: center; gap: 0.45rem; font: 500 0.78rem var(--mono); color: var(--ink-muted); margin-top: 0.2rem; }
+  .cert-progress span { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--cyan-500); }
   .cert-link { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 600; font-size: 0.9rem; color: var(--accent); margin-top: 0.3rem; }
 
   /* Contacto: drench violeta */

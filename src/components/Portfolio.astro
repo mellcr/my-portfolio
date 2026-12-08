@@ -119,10 +119,22 @@ const L = lang === 'es'
                 <dd><a href={links.github}>{links.github.replace('https://', '')}</a></dd>
               </div>
             </dl>
+            <div class="term" data-term>
+              <ol class="term-log" aria-live="polite" data-term-log></ol>
+              <form class="term-form" data-term-form>
+                <label for="term-input" class="visually-hidden">{t.ask.label}</label>
+                <span class="prompt" aria-hidden="true">mell@quipu<span>:~$</span></span>
+                <input id="term-input" data-term-input autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder={t.ask.placeholder} />
+              </form>
+              <div class="term-chips">
+                {t.ask.suggestions.map((sug) => <button type="button" data-cmd={sug}>{sug}</button>)}
+              </div>
+            </div>
             <div class="sum-foot">
               <p class="sum-ready"><span class="dot" aria-hidden="true"></span>{t.summary.ready}</p>
-              <p class="sum-note">{t.summary.note}</p>
+              <p class="sum-note">{t.ask.hint}</p>
             </div>
+            <script type="application/json" data-term-data set:html={JSON.stringify(t.ask)} />
           </aside>
         </section>
 
@@ -356,6 +368,68 @@ const L = lang === 'es'
         setTimeout(step, 450);
       }
 
+      // Ficha interactiva: comandos con respuesta y enlace a la sección que la respalda.
+      const term = document.querySelector<HTMLElement>('[data-term]');
+      const termData = document.querySelector('[data-term-data]');
+      if (term && termData) {
+        type Cmd = { keys: string[]; answer: string; href: string; link: string };
+        const data = JSON.parse(termData.textContent || '{}') as { commands: Cmd[]; clearKeys: string[]; suggestions: string[]; unknown: string };
+        const log = term.querySelector<HTMLOListElement>('[data-term-log]')!;
+        const form = term.querySelector<HTMLFormElement>('[data-term-form]')!;
+        const input = term.querySelector<HTMLInputElement>('[data-term-input]')!;
+        const history: string[] = [];
+        let hIdx = -1;
+        const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        const allKeys = data.commands.flatMap((c) => c.keys).concat(data.clearKeys);
+        const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const richText = (x: string) => esc(x).replace(/\[\[(.+?)\]\]/g, '<mark class="pending">$1</mark>');
+
+        function run(raw: string) {
+          const q = norm(raw);
+          if (!q) return;
+          history.unshift(raw); hIdx = -1;
+          if (data.clearKeys.some((k) => norm(k) === q)) { log.innerHTML = ''; return; }
+          const cmd = data.commands.find((c) => c.keys.some((k) => q === norm(k) || q.includes(norm(k))));
+          const li = document.createElement('li');
+          const asked = document.createElement('p');
+          asked.className = 'asked';
+          asked.textContent = raw;
+          const ans = document.createElement('p');
+          ans.className = 'answer';
+          if (cmd) {
+            ans.innerHTML = richText(cmd.answer);
+            if (cmd.href) {
+              const a = document.createElement('a');
+              a.href = cmd.href; a.className = 'go'; a.textContent = cmd.link;
+              ans.append(' ', a);
+            }
+          } else {
+            ans.textContent = data.unknown + data.suggestions.join(', ') + '.';
+          }
+          li.append(asked, ans);
+          log.append(li);
+          while (log.children.length > 3) log.firstElementChild?.remove();
+          log.scrollTop = log.scrollHeight;
+        }
+
+        form.addEventListener('submit', (e) => { e.preventDefault(); run(input.value); input.value = ''; });
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Tab' && input.value.trim()) {
+            const q = norm(input.value);
+            const hit = allKeys.find((k) => norm(k).startsWith(q));
+            if (hit) { e.preventDefault(); input.value = hit; }
+          } else if (e.key === 'ArrowUp' && history.length) {
+            e.preventDefault(); hIdx = Math.min(hIdx + 1, history.length - 1); input.value = history[hIdx];
+          } else if (e.key === 'ArrowDown') {
+            e.preventDefault(); hIdx = Math.max(hIdx - 1, -1); input.value = hIdx < 0 ? '' : history[hIdx];
+          } else if (e.key === 'Escape') {
+            input.value = ''; log.innerHTML = '';
+          }
+        });
+        term.querySelectorAll<HTMLButtonElement>('[data-cmd]').forEach((btn) =>
+          btn.addEventListener('click', () => { run(btn.dataset.cmd || ''); input.focus({ preventScroll: true }); }));
+      }
+
       // Nav: borde y sombra solo cuando hay contenido debajo.
       const nav = document.querySelector('.nav');
       const onScroll = () => nav?.classList.toggle('scrolled', window.scrollY > 8);
@@ -402,9 +476,10 @@ const L = lang === 'es'
     display: grid;
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
     gap: clamp(2rem, 5vw, 4.5rem);
-    align-items: center;
-    padding-block: clamp(2rem, 5vw, 3.5rem);
+    align-items: start;
+    padding-block: clamp(2rem, 6vh, 4rem);
   }
+  .hero-id { padding-top: clamp(0rem, 6vh, 4rem); }
   .id-row { display: flex; align-items: center; gap: clamp(1rem, 2.5vw, 1.75rem); }
   .avatar {
     flex: none; width: clamp(110px, 12vw, 168px); aspect-ratio: 1; border-radius: 50%; overflow: hidden;
@@ -469,10 +544,10 @@ const L = lang === 'es'
   .sum-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong); }
   .sum-dots i:first-child { background: var(--violet-400); }
   .sum-bar h2 { font: 500 0.85rem var(--mono); color: var(--ink-muted); letter-spacing: 0; }
-  .sum-rows { padding: 1.1rem 1.2rem 0.6rem; display: grid; gap: 0.15rem; }
+  .sum-rows { padding: 0.8rem 1.2rem 0.5rem; display: grid; gap: 0.15rem; }
   .sum-rows > div {
     display: grid; grid-template-columns: 8.4rem minmax(0, 1fr); gap: 0.9rem; align-items: baseline;
-    padding: 0.42rem 0; border-bottom: 1px dashed oklch(0.30 0.05 290 / 0.7);
+    padding: 0.34rem 0; border-bottom: 1px dashed oklch(0.30 0.05 290 / 0.7);
   }
   .sum-rows > div:last-child { border-bottom: 0; }
   .sum-rows dt { font-size: 0.82rem; color: var(--accent); }
@@ -483,6 +558,34 @@ const L = lang === 'es'
     flex: none; display: inline-grid; place-items: center; width: 1.3rem; height: 1.3rem; border-radius: 50%;
     font-size: 0.66rem; font-weight: 700; color: var(--bg-deep); background: var(--violet-400);
   }
+  .term { padding: 0.4rem 1.2rem 0.9rem; border-top: 1px solid var(--border); display: grid; gap: 0.6rem; }
+  .term-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.7rem; max-height: 8.5rem; overflow-y: auto; scrollbar-width: thin; }
+  .term-log:empty { display: none; }
+  .term-log :global(li) { padding-top: 0.6rem; animation: row 0.35s var(--ease) both; }
+  .term-log :global(.asked) { font-size: 0.82rem; color: var(--accent); }
+  .term-log :global(.asked)::before { content: '› '; color: var(--cyan-500); }
+  .term-log :global(.answer) { font: 400 0.9rem/1.5 var(--sans); color: var(--ink); margin-top: 0.2rem; }
+  .term-log :global(.go) { font: 600 0.8rem var(--mono); color: var(--cyan-500); white-space: nowrap; }
+  .term-form {
+    display: flex; align-items: center; gap: 0.6rem; margin-top: 0.4rem;
+    background: oklch(0.13 0.03 290 / 0.8); border: 1px solid var(--border); border-radius: var(--r-sm);
+    padding: 0 0.8rem; min-height: 44px;
+  }
+  .term-form:focus-within { border-color: var(--violet-500); box-shadow: 0 0 0 3px oklch(0.55 0.24 292 / 0.25); }
+  .prompt { font-size: 0.82rem; color: var(--accent); white-space: nowrap; }
+  .prompt span { color: var(--ink-muted); }
+  .term-form input {
+    flex: 1; min-width: 0; background: transparent; border: 0; outline: 0;
+    font: 400 16px var(--mono); color: var(--heading); caret-color: var(--violet-400); padding: 0.55rem 0;
+  }
+  .term-form input::placeholder { color: var(--ink-muted); opacity: 0.8; }
+  .term-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .term-chips button {
+    font: 500 0.75rem var(--mono); color: var(--ink-muted); background: transparent; cursor: pointer;
+    border: 1px solid var(--border); border-radius: 999px; padding: 0.25rem 0.65rem; min-height: 30px;
+  }
+  .term-chips button:hover, .term-chips button:focus-visible { color: var(--heading); border-color: var(--violet-500); }
+  @media (max-width: 560px) { .prompt { display: none; } }
   .sum-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.8rem 1.2rem; border-top: 1px solid var(--border); font-size: 0.74rem; color: var(--ink-muted); }
   .sum-ready { display: inline-flex; align-items: center; gap: 0.5rem; }
   @media (max-width: 560px) {

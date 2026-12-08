@@ -1,0 +1,115 @@
+/*
+  Sistema visual: sigue DESIGN.md de my-portafolio.
+  Identidad morada comprometida, tema claro, Bricolage Grotesque + Geist + Geist Mono.
+  Motivo propio: el quipu (cuerdas con nudos) como metáfora de datos trazables.
+*/
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+
+:root {
+  /* Tema oscuro "futurista sobrio": morado comprometido sobre un violeta casi negro.
+     Sin neón ni RGB (anti-referencias de PRODUCT.md): el brillo es poco y con propósito. */
+  --violet-600: oklch(0.55 0.24 292);   /* rellenos de botones */
+  --violet-500: oklch(0.62 0.22 292);
+  --violet-400: oklch(0.72 0.16 292);
+  --lavender-100: oklch(0.94 0.03 290);
+
+  --bg: oklch(0.15 0.03 290);
+  --bg-deep: oklch(0.12 0.03 290);
+  --surface: oklch(0.19 0.04 290);
+  --surface-sunken: oklch(0.17 0.035 290);
+  --heading: oklch(0.97 0.015 290);
+  --ink: oklch(0.92 0.015 290);
+  --ink-muted: oklch(0.74 0.03 290);
+  --accent: oklch(0.80 0.13 292);
+  --border: oklch(0.30 0.05 290);
+  --line-strong: oklch(0.42 0.10 292);
+
+  --cyan-500: oklch(0.80 0.12 215);
+  --cyan-700: oklch(0.82 0.11 210);
+
+  --glow: 0 0 0 1px oklch(0.55 0.24 292 / 0.25), 0 20px 60px -20px oklch(0.55 0.24 292 / 0.45);
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.3);
+  --shadow-md: 0 8px 24px oklch(0 0 0 / 0.35);
+  --shadow-lg: 0 24px 60px oklch(0 0 0 / 0.45);
+
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 24px;
+
+  --display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --sans: 'Geist Variable', system-ui, sans-serif;
+  --mono: 'Geist Mono Variable', ui-monospace, monospace;
+
+  --text-sm: 0.9rem;
+  --text-lg: 1.15rem;
+  --text-xl: clamp(1.3rem, 1.1rem + 0.9vw, 1.6rem);
+  --text-2xl: clamp(1.7rem, 1.3rem + 1.6vw, 2.4rem);
+  --text-3xl: clamp(2.2rem, 1.6rem + 2.8vw, 3.6rem);
+  --text-display: clamp(2.8rem, 2rem + 4vw, 5rem);
+
+  --wrap: 1200px;
+  --gutter: clamp(1rem, 5vw, 4rem);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; scroll-padding-top: 5rem; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0;
+  background:
+    linear-gradient(oklch(1 0 0 / 0.025) 1px, transparent 1px) 0 0 / 56px 56px,
+    linear-gradient(90deg, oklch(1 0 0 / 0.025) 1px, transparent 1px) 0 0 / 56px 56px,
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 1rem;
+  line-height: 1.6;
+  overflow-x: clip;
+}
+h1, h2, h3, h4, p, ul, ol, dl, figure, blockquote { margin: 0; }
+h1, h2, h3, h4 { font-family: var(--display); text-wrap: balance; letter-spacing: -0.02em; line-height: 1.05; }
+h2 { font-size: var(--text-3xl); font-weight: 750; color: var(--heading); }
+h3 { font-size: var(--text-xl); font-weight: 700; line-height: 1.15; }
+p { text-wrap: pretty; }
+a { color: inherit; }
+img { max-width: 100%; display: block; }
+
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+
+.wrap { width: min(var(--wrap), 100% - 2 * var(--gutter)); margin-inline: auto; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip { position: absolute; left: 1rem; top: -4rem; background: var(--violet-600); color: #fff; padding: 0.6rem 1rem; border-radius: var(--r-sm); z-index: 600; }
+.skip:focus { top: 1rem; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  min-height: 44px; padding: 0.7rem 1.3rem; border-radius: 999px;
+  font: 600 0.98rem/1 var(--sans); text-decoration: none; cursor: pointer;
+  border: 1.5px solid transparent;
+  transition: background 0.2s var(--ease), color 0.2s, border-color 0.2s, transform 0.2s var(--ease);
+}
+.btn svg { width: 18px; height: 18px; }
+.btn-solid { background: var(--violet-600); color: #fff; box-shadow: var(--glow); }
+.btn-solid:hover { background: var(--violet-500); }
+.btn-quiet { background: oklch(1 0 0 / 0.03); color: var(--heading); border-color: var(--line-strong); }
+.btn-quiet:hover { border-color: var(--accent); }
+
+.tags { display: flex; flex-wrap: wrap; gap: 0.4rem; list-style: none; padding: 0; }
+.tags li {
+  font: 500 0.78rem/1.4 var(--mono);
+  padding: 0.2rem 0.6rem; border-radius: 999px;
+  background: var(--surface-sunken); color: var(--ink-muted); border: 1px solid var(--border);
+}
+
+/* Datos pendientes: visibles a propósito mientras el sitio sea borrador. */
+mark.pending {
+  background: oklch(0.85 0.15 90 / 0.16);
+  outline: 1px dashed oklch(0.85 0.15 90 / 0.7);
+  color: oklch(0.90 0.12 90); border-radius: 4px; padding: 0 0.25em;
+  box-decoration-break: clone; -webkit-box-decoration-break: clone;
+}

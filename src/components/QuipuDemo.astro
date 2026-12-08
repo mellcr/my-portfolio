@@ -1,0 +1,281 @@
+---
+import type { Lang } from '../content';
+import { content } from '../content';
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = content[lang].demo;
+
+// Geometría del quipu: una cuerda principal y cinco cuerdas colgantes, una por etapa.
+const xs = [60, 150, 240, 330, 420];
+const colors = ['#c4b5fd', '#7dd3fc', '#f0abfc', '#5eead4', '#ede9fe'];
+// Altura (y) de cada nudo por cuerda. La cuerda de evidencia tiene 3 nudos, uno por fuente.
+const knots = [
+  [90, 135, 180, 225],
+  [120, 200],
+  [165],
+  [105, 175, 245],
+  [215],
+];
+const cordPath = (x: number) => `M ${x} 26 C ${x - 7} 120, ${x + 7} 220, ${x - 2} 318`;
+---
+
+<section class="demo" id="demo" aria-labelledby="demo-title" data-quipu>
+  <div class="demo-head">
+    <h4 id="demo-title">{t.title}</h4>
+    <p class="demo-lead">{t.lead}</p>
+  </div>
+
+  <div class="demo-body">
+    <figure class="quipu" aria-hidden="true">
+      <svg viewBox="0 0 480 360" role="presentation">
+        <path class="main-cord" d="M 20 24 Q 240 14 460 24" />
+        {xs.map((x, i) => (
+          <g class="pendant" data-stage={i} style={`--cord:${colors[i]}`}>
+            <path class="cord" d={cordPath(x)} pathLength="1" />
+            {knots[i].map((y, k) => (
+              <g class="knot" data-knot={k} data-src={i === 3 ? k + 1 : undefined} style={`--i:${k}`}>
+                {i === 4
+                  ? <rect x={x - 7} y={y - 18} width="14" height="36" rx="7" />
+                  : <circle cx={x - 1 + Math.sin(y / 30) * 2} cy={y} r={i === 3 ? 10 : 7} />}
+                {i === 3 && <text x={x - 1 + Math.sin(y / 30) * 2} y={y + 4}>{k + 1}</text>}
+              </g>
+            ))}
+            <text class="cord-label" x={x} y="346">{t.stages[i].name}</text>
+          </g>
+        ))}
+      </svg>
+    </figure>
+
+    <div class="console">
+      <p class="ask"><span class="visually-hidden">Pregunta: </span>{t.question}</p>
+
+      <ol class="log" aria-live="polite" data-log></ol>
+
+      <div class="clarify" data-clarify hidden>
+        <p>{t.clarifyQuestion}</p>
+        <div class="choices">
+          {t.clarifyOptions.map((o, i) => (
+            <button type="button" class="choice" data-choice={i}>{o}</button>
+          ))}
+        </div>
+      </div>
+
+      <div class="answer" data-answer hidden>
+        <p data-answer-text>
+          <span data-alt hidden>{t.answerAlt}</span>{t.answerParts.a}<a class="cite" href="#src-1" data-cite="1">1</a>{t.answerParts.b}<a class="cite" href="#src-2" data-cite="2">2</a>{t.answerParts.c}<a class="cite" href="#src-3" data-cite="3">3</a>{t.answerParts.d}
+        </p>
+        <p class="sources-title">{t.sourcesTitle}</p>
+        <ol class="sources">
+          {t.sources.map((s, i) => <li id={`src-${i + 1}`} data-src-item={i + 1}>{s}</li>)}
+        </ol>
+      </div>
+
+      <div class="demo-actions">
+        <button type="button" class="btn btn-solid" data-run>{t.run}</button>
+        <button type="button" class="btn btn-quiet" data-replay hidden>{t.replay}</button>
+      </div>
+      <p class="disclaimer">{t.disclaimer}</p>
+    </div>
+  </div>
+
+  <script type="application/json" data-stages set:html={JSON.stringify(t.stages)} />
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-quipu]');
+  if (root) {
+    const stages = JSON.parse(root.querySelector('[data-stages]')!.textContent || '[]');
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, reduce ? 0 : ms));
+    const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector<T>(s)!;
+    const log = $('[data-log]');
+    const runBtn = $<HTMLButtonElement>('[data-run]');
+    const replayBtn = $<HTMLButtonElement>('[data-replay]');
+    const clarify = $('[data-clarify]');
+    const answer = $('[data-answer]');
+    const alt = $('[data-alt]');
+    let token = 0;
+
+    const pendant = (i: number) => root.querySelector<SVGGElement>(`.pendant[data-stage="${i}"]`)!;
+
+    function reset() {
+      token++;
+      log.innerHTML = '';
+      clarify.hidden = true;
+      answer.hidden = true;
+      alt.hidden = true;
+      root!.querySelectorAll('.pendant').forEach((p) => p.classList.remove('drawn', 'tied', 'active'));
+    }
+
+    function addLog(i: number, extra?: string) {
+      const li = document.createElement('li');
+      const b = document.createElement('strong');
+      b.textContent = stages[i].name;
+      li.append(b, ' ', extra ?? stages[i].detail);
+      li.style.setProperty('--cord', getComputedStyle(pendant(i)).getPropertyValue('--cord'));
+      log.append(li);
+    }
+
+    async function stage(i: number, my: number) {
+      if (my !== token) return false;
+      root!.querySelectorAll('.pendant').forEach((p) => p.classList.remove('active'));
+      const p = pendant(i);
+      p.classList.add('drawn', 'active');
+      addLog(i);
+      await wait(500);
+      if (my !== token) return false;
+      p.classList.add('tied');
+      await wait(900);
+      return my === token;
+    }
+
+    async function run() {
+      reset();
+      const my = token;
+      runBtn.hidden = true;
+      replayBtn.hidden = true;
+      if (!(await stage(0, my))) return;
+      if (!(await stage(1, my))) return;
+
+      // Aclaración: el flujo se detiene hasta que la persona elige.
+      root!.querySelectorAll('.pendant').forEach((p) => p.classList.remove('active'));
+      const pc = pendant(2);
+      pc.classList.add('drawn', 'active');
+      addLog(2);
+      clarify.hidden = false;
+      clarify.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+      const choice = await new Promise<number>((resolve) => {
+        clarify.querySelectorAll<HTMLButtonElement>('[data-choice]').forEach((b) => {
+          b.onclick = () => resolve(Number(b.dataset.choice));
+        });
+      });
+      if (my !== token) return;
+      clarify.hidden = true;
+      pc.classList.add('tied');
+      const chosen = clarify.querySelectorAll('[data-choice]')[choice].textContent;
+      const li = log.lastElementChild!;
+      li.append(' → ', Object.assign(document.createElement('em'), { textContent: chosen }));
+      alt.hidden = choice === 0;
+      await wait(600);
+
+      if (!(await stage(3, my))) return;
+      if (!(await stage(4, my))) return;
+      answer.hidden = false;
+      replayBtn.hidden = false;
+    }
+
+    runBtn.addEventListener('click', run);
+    replayBtn.addEventListener('click', run);
+
+    // Al pasar o enfocar una cita, se ilumina su nudo en la cuerda de evidencia.
+    const light = (n: string | undefined, on: boolean) => {
+      if (!n) return;
+      root.querySelector(`.knot[data-src="${n}"]`)?.classList.toggle('lit', on);
+      root.querySelector(`[data-src-item="${n}"]`)?.classList.toggle('lit', on);
+    };
+    root.querySelectorAll<HTMLElement>('[data-cite]').forEach((c) => {
+      ['mouseenter', 'focus'].forEach((e) => c.addEventListener(e, () => light(c.dataset.cite, true)));
+      ['mouseleave', 'blur'].forEach((e) => c.addEventListener(e, () => light(c.dataset.cite, false)));
+    });
+  }
+</script>
+
+<style>
+  .demo {
+    background:
+      radial-gradient(70% 90% at 0% 0%, oklch(0.55 0.24 292 / 0.3), transparent 60%),
+      oklch(0.18 0.05 292);
+    border: 1px solid var(--line-strong);
+    color: var(--lavender-100);
+    border-radius: var(--r-lg);
+    box-shadow: var(--glow);
+    padding: clamp(1.5rem, 4vw, 3rem);
+    display: grid;
+    gap: 2rem;
+  }
+  .demo-head h4 { color: #fff; margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; }
+  .demo-lead { max-width: 52ch; color: oklch(0.85 0.05 290); margin-top: 0.5rem; }
+  .demo-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    gap: clamp(1.5rem, 4vw, 3.5rem);
+    align-items: start;
+  }
+  @media (max-width: 820px) { .demo-body { grid-template-columns: 1fr; } }
+
+  .quipu { margin: 0; position: sticky; top: 1.5rem; }
+  @media (max-width: 820px) { .quipu { position: static; max-width: 420px; } }
+  .quipu svg { width: 100%; height: auto; overflow: visible; }
+  .main-cord { fill: none; stroke: oklch(0.80 0.08 290); stroke-width: 6; stroke-linecap: round; }
+  .cord {
+    fill: none; stroke: var(--cord); stroke-width: 3.5; stroke-linecap: round;
+    stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0.35;
+    transition: stroke-dashoffset 0.6s ease-out, opacity 0.3s;
+  }
+  .pendant:not(.drawn) .cord { stroke-dashoffset: 0; opacity: 0.4; stroke-dasharray: 0.02 0.025; }
+  .pendant.drawn .cord { stroke-dashoffset: 0; opacity: 1; }
+  .knot { transform-box: fill-box; transform-origin: center; transform: scale(0); transition: transform 0.35s cubic-bezier(.3,1.6,.5,1); transition-delay: calc(var(--i) * 120ms); }
+  .knot circle, .knot rect { fill: var(--cord); stroke: oklch(0.18 0.05 292); stroke-width: 2.5; }
+  .knot text { font: 700 11px var(--mono); fill: var(--bg-deep); text-anchor: middle; }
+  .pendant.tied .knot { transform: scale(1); }
+  .pendant.tied .knot.lit { transform: scale(1.45); }
+  .knot.lit circle { stroke: #fff; stroke-width: 2; }
+  .cord-label { font: 500 11px var(--mono); fill: oklch(0.78 0.06 290); text-anchor: middle; transition: fill 0.3s; }
+  .pendant.active .cord-label, .pendant.tied .cord-label { fill: #fff; }
+
+  .console { display: grid; gap: 1.1rem; font-size: 0.98rem; }
+  .ask {
+    background: oklch(1 0 0 / 0.1);
+    border-radius: 18px 18px 18px 4px;
+    padding: 0.9rem 1.1rem;
+    color: #fff;
+    font-weight: 500;
+  }
+  .log { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
+  .log :global(li) {
+    position: relative;
+    padding-left: 1.4rem;
+    color: oklch(0.85 0.05 290);
+    animation: in 0.3s ease-out;
+  }
+  .log :global(li)::before {
+    content: ''; position: absolute; left: 0; top: 0.45em;
+    width: 10px; height: 10px; border-radius: 50%; background: var(--cord);
+  }
+  .log :global(strong) { color: #fff; font-weight: 600; }
+  .log :global(em) { color: #f0abfc; font-style: normal; font-weight: 600; }
+  @keyframes in { from { opacity: 0; transform: translateY(4px); } }
+
+  .clarify { background: oklch(1 0 0 / 0.08); border: 1px solid oklch(0.80 0.12 320 / 0.5); border-radius: 16px; padding: 1rem 1.1rem; display: grid; gap: 0.75rem; }
+  .clarify p { color: #fff; font-weight: 600; }
+  .choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .choice {
+    font: inherit; font-weight: 600; cursor: pointer;
+    background: transparent; color: #f5d0fe; min-height: 44px;
+    border: 1.5px solid #f0abfc; border-radius: 999px; padding: 0.45rem 1rem;
+  }
+  .choice:hover { background: #f0abfc; color: var(--bg-deep); }
+
+  .answer { background: oklch(0.13 0.03 290); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-md); padding: 1.1rem 1.2rem; display: grid; gap: 0.7rem; animation: in 0.4s ease-out; }
+  .answer p[data-answer-text] { font-size: 1.05rem; line-height: 1.6; }
+  .cite {
+    display: inline-grid; place-items: center; vertical-align: super;
+    min-width: 1.25em; height: 1.25em; margin-left: 2px; border-radius: 999px;
+    background: var(--violet-600); color: #fff; font: 700 0.62rem var(--mono); text-decoration: none;
+  }
+  .cite:hover, .cite:focus-visible { background: var(--violet-500); }
+  .sources-title { font-weight: 600; font-size: 0.85rem; color: var(--ink-muted); }
+  .sources { margin: 0; padding-left: 1.3rem; font-size: 0.88rem; color: var(--ink-muted); display: grid; gap: 0.2rem; }
+  .sources li.lit { color: var(--accent); font-weight: 600; }
+
+  .demo-actions { display: flex; gap: 0.75rem; }
+  .demo .btn-solid { background: #fff; color: var(--bg-deep); }
+  .demo .btn-solid:hover { background: var(--lavender-100); }
+  .demo .btn-quiet { background: transparent; color: #fff; border-color: oklch(1 0 0 / 0.35); }
+  .disclaimer { font-size: 0.8rem; color: oklch(0.80 0.05 290); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cord, .knot, .log :global(li), .answer { transition: none; animation: none; }
+  }
+</style>

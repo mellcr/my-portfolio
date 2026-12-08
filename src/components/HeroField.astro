@@ -32,6 +32,8 @@ const f = content[lang].field;
     let mouse = { x: -9999, y: -9999 }, running = true, raf = 0;
 
     const rand = (a: number, b: number) => a + Math.random() * (b - a);
+    // En pantallas muy anchas la red se queda en una franja centrada, cerca del contenido.
+    const lx = (l: number) => { const band = Math.min(W, 1600); return (W - band) / 2 + band * LAYER_X[l]; };
 
     function build() {
       const rect = canvas!.getBoundingClientRect();
@@ -45,7 +47,7 @@ const f = content[lang].field;
         for (let k = 0; k < n; k++) {
           const y = top + ((bottom - top) * (k + 0.5)) / n + rand(-14, 14);
           byLayer[l].push(nodes.length);
-          nodes.push({ x: W * LAYER_X[l] + rand(-18, 18), y, layer: l, heat: 0, born: 250 + l * 260 + k * 45, phase: rand(0, 6.28) });
+          nodes.push({ x: lx(l) + rand(-18, 18), y, layer: l, heat: 0, born: 250 + l * 260 + k * 45, phase: rand(0, 6.28) });
         }
       });
       // Cada nodo se conecta con 2 o 3 nodos de la capa siguiente (los más cercanos en altura).
@@ -162,7 +164,7 @@ const f = content[lang].field;
       LAYER_NAMES.forEach((name, l) => {
         const p = ease((t - (250 + l * 260)) / 600);
         if (p <= 0) return;
-        const hx = W * LAYER_X[l];
+        const hx = lx(l);
         const a = 0.32 + labelHeat[l] * 0.6;
         ctx!.fillStyle = l === LAYER_NAMES.length - 1 ? rgba(CYAN, a * p) : rgba(VIOLET, a * p);
         ctx!.fillText(name, Math.min(Math.max(hx, 40), W - 40), H * 0.86);

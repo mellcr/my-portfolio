@@ -1,9 +1,9 @@
 ---
-// Fondo del hero: el flujo de un agente de IA, dibujado como red por capas.
-//   pregunta → plan → herramientas → evidencia → respuesta
-// Al cargar, la red se arma capa por capa. Luego, cada cierto tiempo, una "consulta"
-// (un pulso de luz) recorre la red de izquierda a derecha. Cuando alguien le pregunta
-// algo a la ficha, se dispara una ráfaga de pulsos: el fondo responde a lo que haces.
+// Fondo del hero: el flujo de un agente de IA, dibujado como anillos alrededor de la foto.
+//   pregunta (anillo exterior) → plan → herramientas → evidencia → respuesta (junto a la foto)
+// Al cargar, los anillos se arman de afuera hacia adentro. Luego, cada cierto tiempo, una
+// "consulta" (un pulso de luz) viaja hacia la foto y la ilumina al llegar. Cuando alguien le
+// pregunta algo a la ficha, se dispara una ráfaga de pulsos: el fondo responde a lo que haces.
 // Con movimiento reducido se dibuja completa y quieta.
 import { content, type Lang } from '../content';
 interface Props { lang: Lang }
@@ -15,66 +15,80 @@ const f = content[lang].field;
 <script>
   const canvas = document.querySelector<HTMLCanvasElement>('[data-field]');
   const ctx = canvas?.getContext('2d');
+  const avatar = document.querySelector<HTMLElement>('[data-field-center]');
   if (canvas && ctx) {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const DPR = Math.min(window.devicePixelRatio || 1, 2);
     const LAYER_NAMES: string[] = JSON.parse(canvas.dataset.layers || '[]');
-    const LAYER_X = [0.05, 0.27, 0.49, 0.71, 0.93];
-    const LAYER_N = [3, 5, 6, 5, 3];
+    const LAYER_N = [12, 10, 8, 7, 6]; // de afuera (pregunta) hacia adentro (respuesta)
+    const LAST = LAYER_N.length - 1;
+    const LABEL_ANGLE = 2.6; // las etiquetas van a la izquierda de la foto, entre anillo y anillo
     const VIOLET = [196, 181, 253], CYAN = [125, 211, 252];
 
-    type Node = { x: number; y: number; layer: number; heat: number; born: number; phase: number };
+    type Node = { x: number; y: number; layer: number; ang: number; heat: number; born: number; phase: number };
     type Edge = { a: number; b: number; born: number };
     type Pulse = { path: number[]; t0: number; speed: number; color: number[] };
-    let W = 0, H = 0, nodes: Node[] = [], edges: Edge[] = [], byLayer: number[][] = [];
-    let pulses: Pulse[] = [], labelHeat = [0, 0, 0, 0, 0];
+    let W = 0, H = 0, cx = 0, cy = 0, R0 = 60, radii: number[] = [];
+    let nodes: Node[] = [], edges: Edge[] = [], byLayer: number[][] = [];
+    let pulses: Pulse[] = [], labelHeat = LAYER_N.map(() => 0), halo = 0;
     let start = performance.now(), lastSpawn = 0;
     let mouse = { x: -9999, y: -9999 }, running = true, raf = 0;
 
     const rand = (a: number, b: number) => a + Math.random() * (b - a);
-    // En pantallas muy anchas la red se queda en una franja centrada, cerca del contenido.
-    const lx = (l: number) => { const band = Math.min(W, 1600); return (W - band) / 2 + band * LAYER_X[l]; };
+    const angDist = (a: number, b: number) => { const d = Math.abs(a - b) % (Math.PI * 2); return d > Math.PI ? Math.PI * 2 - d : d; };
+    const ringBorn = (l: number) => 200 + l * 240;
 
-    function build() {
+    function build(replay: boolean) {
       const rect = canvas!.getBoundingClientRect();
       W = rect.width; H = rect.height;
       canvas!.width = W * DPR; canvas!.height = H * DPR;
       ctx!.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+      // Centro: la foto. Si no está, el tercio izquierdo del hero.
+      const a = avatar?.getBoundingClientRect();
+      if (a && a.width) { cx = a.left - rect.left + a.width / 2; cy = a.top - rect.top + a.height / 2; R0 = a.width / 2; }
+      else { cx = W * 0.28; cy = H * 0.4; R0 = 60; }
+      const step = Math.min(Math.max(Math.min(W, H) * 0.085, 50), 110);
+      radii = LAYER_N.map((_, l) => R0 + 44 + (LAST - l) * step);
+
       nodes = []; edges = []; byLayer = [];
-      const top = H * 0.16, bottom = H * 0.78;
       LAYER_N.forEach((n, l) => {
         byLayer[l] = [];
+        const rot = rand(0, Math.PI * 2);
         for (let k = 0; k < n; k++) {
-          const y = top + ((bottom - top) * (k + 0.5)) / n + rand(-14, 14);
+          const ang = rot + (Math.PI * 2 * k) / n + rand(-0.18, 0.18);
+          const r = radii[l] + rand(-8, 8);
+          const x = cx + Math.cos(ang) * r, y = cy + Math.sin(ang) * r;
+          if (x < 6 || x > W - 6 || y < 6 || y > H - 6) continue; // fuera del lienzo
           byLayer[l].push(nodes.length);
-          nodes.push({ x: lx(l) + rand(-18, 18), y, layer: l, heat: 0, born: 250 + l * 260 + k * 45, phase: rand(0, 6.28) });
+          nodes.push({ x, y, layer: l, ang, heat: 0, born: ringBorn(l) + 200 + k * 35, phase: rand(0, 6.28) });
         }
       });
-      // Cada nodo se conecta con 2 o 3 nodos de la capa siguiente (los más cercanos en altura).
-      for (let l = 0; l < LAYER_N.length - 1; l++) {
-        for (const a of byLayer[l]) {
-          const next = [...byLayer[l + 1]].sort((p, q) => Math.abs(nodes[p].y - nodes[a].y) - Math.abs(nodes[q].y - nodes[a].y));
-          const k = 2 + (Math.random() < 0.4 ? 1 : 0);
-          for (const b of next.slice(0, k)) edges.push({ a, b, born: nodes[a].born + 220 });
+      // Cada nodo se conecta con los 2 nodos más cercanos (en ángulo) del anillo siguiente.
+      for (let l = 0; l < LAST; l++) {
+        for (const ia of byLayer[l]) {
+          const next = [...byLayer[l + 1]].sort((p, q) => angDist(nodes[p].ang, nodes[ia].ang) - angDist(nodes[q].ang, nodes[ia].ang));
+          for (const ib of next.slice(0, 2)) edges.push({ a: ia, b: ib, born: nodes[ia].born + 200 });
         }
-        // Que ningún nodo quede sin entrada.
-        for (const b of byLayer[l + 1]) {
-          if (!edges.some((e) => e.b === b)) {
-            const a = byLayer[l][Math.floor(Math.random() * byLayer[l].length)];
-            edges.push({ a, b, born: nodes[a].born + 220 });
-          }
+        for (const ib of byLayer[l + 1]) {
+          if (edges.some((e) => e.b === ib) || !byLayer[l].length) continue;
+          const ia = [...byLayer[l]].sort((p, q) => angDist(nodes[p].ang, nodes[ib].ang) - angDist(nodes[q].ang, nodes[ib].ang))[0];
+          edges.push({ a: ia, b: ib, born: nodes[ia].born + 200 });
         }
       }
       pulses = [];
-      start = performance.now();
+      start = replay ? performance.now() : performance.now() - 1e6;
     }
 
-    function spawn(now: number, color = VIOLET, speed = rand(0.75, 1.05)) {
-      // Camino aleatorio pero válido: de una pregunta hasta una respuesta.
-      let cur = byLayer[0][Math.floor(Math.random() * byLayer[0].length)];
+    function spawn(now: number, color = VIOLET, speed = rand(0.8, 1.05)) {
+      // Camino válido: de una pregunta (afuera) hasta una respuesta (junto a la foto).
+      const starts = byLayer.find((l) => l.length);
+      if (!starts) return;
+      let cur = starts[Math.floor(Math.random() * starts.length)];
       const path = [cur];
-      for (let l = 0; l < LAYER_N.length - 1; l++) {
+      while (nodes[cur].layer < LAST) {
         const outs = edges.filter((e) => e.a === cur);
+        if (!outs.length) break;
         cur = outs[Math.floor(Math.random() * outs.length)].b;
         path.push(cur);
       }
@@ -84,53 +98,74 @@ const f = content[lang].field;
     const ease = (t: number) => 1 - Math.pow(1 - Math.min(Math.max(t, 0), 1), 3);
     const rgba = (c: number[], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
     const HOP_MS = 520;
-    const BUILD_END = 250 + 4 * 260 + 6 * 45 + 900;
+    const BUILD_END = ringBorn(LAST) + 200 + 12 * 35 + 900;
+    // Punto del borde de la foto hacia donde llega un pulso que sale de (x, y).
+    const rim = (x: number, y: number) => { const g = Math.atan2(y - cy, x - cx); return { x: cx + Math.cos(g) * (R0 + 10), y: cy + Math.sin(g) * (R0 + 10) }; };
 
     function frame(now: number) {
       const t = reduce ? 1e9 : now - start;
       ctx!.clearRect(0, 0, W, H);
 
-      // Pulsos de fondo, uno cada cierto tiempo, cuando la red ya está armada.
       if (!reduce && t > BUILD_END && now - lastSpawn > 1700) { spawn(now); lastSpawn = now; }
+
+      // Anillos guía (se dibujan de afuera hacia adentro)
+      radii.forEach((r, l) => {
+        const p = ease((t - ringBorn(l)) / 900);
+        if (p <= 0) return;
+        ctx!.strokeStyle = rgba(l === LAST ? CYAN : VIOLET, 0.1 + labelHeat[l] * 0.15);
+        ctx!.setLineDash([2, 6]);
+        ctx!.lineWidth = 1;
+        ctx!.beginPath(); ctx!.arc(cx, cy, r, LABEL_ANGLE, LABEL_ANGLE + Math.PI * 2 * p); ctx!.stroke();
+        ctx!.setLineDash([]);
+      });
 
       // Aristas
       for (const e of edges) {
         const p = ease((t - e.born) / 600);
         if (p <= 0) continue;
         const a = nodes[e.a], b = nodes[e.b];
-        const near = Math.max(0, 1 - Math.hypot((a.x + b.x) / 2 - mouse.x, (a.y + b.y) / 2 - mouse.y) / 240);
+        const near = Math.max(0, 1 - Math.hypot((a.x + b.x) / 2 - mouse.x, (a.y + b.y) / 2 - mouse.y) / 220);
         const warm = Math.max(a.heat, b.heat) * 0.5;
-        ctx!.strokeStyle = rgba(VIOLET, 0.12 + near * 0.25 + warm * 0.4);
+        ctx!.strokeStyle = rgba(VIOLET, 0.13 + near * 0.25 + warm * 0.4);
         ctx!.lineWidth = 1;
-        ctx!.beginPath();
-        ctx!.moveTo(a.x, a.y);
-        ctx!.lineTo(a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p);
-        ctx!.stroke();
+        ctx!.beginPath(); ctx!.moveTo(a.x, a.y); ctx!.lineTo(a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p); ctx!.stroke();
+      }
+      // Rayos cortos de la respuesta a la foto
+      for (const i of byLayer[LAST] || []) {
+        const n = nodes[i], p = ease((t - n.born - 200) / 600);
+        if (p <= 0) continue;
+        const r = rim(n.x, n.y);
+        ctx!.strokeStyle = rgba(CYAN, 0.12 + n.heat * 0.5);
+        ctx!.beginPath(); ctx!.moveTo(n.x, n.y); ctx!.lineTo(n.x + (r.x - n.x) * p, n.y + (r.y - n.y) * p); ctx!.stroke();
       }
 
-      // Pulsos viajando
+      // Pulsos viajando hacia la foto
       pulses = pulses.filter((pu) => {
-        const hops = pu.path.length - 1;
+        const pts = pu.path.map((i) => ({ x: nodes[i].x, y: nodes[i].y }));
+        const lastN = nodes[pu.path[pu.path.length - 1]];
+        pts.push(rim(lastN.x, lastN.y));
+        const hops = pts.length - 1;
         const prog = Math.max(0, ((now - pu.t0) * pu.speed) / HOP_MS);
         if (prog >= hops + 0.6) return false;
         const i = Math.min(Math.floor(prog), hops - 1);
         const f = Math.min(prog - i, 1);
-        const a = nodes[pu.path[i]], b = nodes[pu.path[i + 1]];
-        // calienta el nodo al llegar
-        if (f > 0.92) { b.heat = 1; labelHeat[b.layer] = Math.max(labelHeat[b.layer], 0.9); }
-        if (i === 0 && f < 0.1) { a.heat = 1; labelHeat[0] = Math.max(labelHeat[0], 0.9); }
+        if (f > 0.92) {
+          if (i + 1 < pu.path.length) { const b = nodes[pu.path[i + 1]]; b.heat = 1; labelHeat[b.layer] = Math.max(labelHeat[b.layer], 0.9); }
+          else halo = 1; // llegó a la foto
+        }
+        if (i === 0 && f < 0.1) { nodes[pu.path[0]].heat = 1; labelHeat[nodes[pu.path[0]].layer] = Math.max(labelHeat[nodes[pu.path[0]].layer], 0.9); }
         if (prog > hops) return true;
+        const a = pts[i], b = pts[i + 1];
         const x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f;
-        const tail = 0.18;
-        const f0 = Math.max(0, f - tail);
+        const f0 = Math.max(0, f - 0.22);
         const x0 = a.x + (b.x - a.x) * f0, y0 = a.y + (b.y - a.y) * f0;
+        const col = i + 1 >= pu.path.length - 1 ? CYAN : pu.color;
         const g = ctx!.createLinearGradient(x0, y0, x, y);
-        g.addColorStop(0, rgba(pu.color, 0));
-        g.addColorStop(1, rgba(pu.color, 0.9));
+        g.addColorStop(0, rgba(col, 0)); g.addColorStop(1, rgba(col, 0.9));
         ctx!.strokeStyle = g; ctx!.lineWidth = 2;
         ctx!.beginPath(); ctx!.moveTo(x0, y0); ctx!.lineTo(x, y); ctx!.stroke();
-        ctx!.fillStyle = rgba(pu.color, 1);
-        ctx!.shadowColor = rgba(pu.color, 1); ctx!.shadowBlur = 14;
+        ctx!.fillStyle = rgba(col, 1);
+        ctx!.shadowColor = rgba(col, 1); ctx!.shadowBlur = 14;
         ctx!.beginPath(); ctx!.arc(x, y, 2.6, 0, Math.PI * 2); ctx!.fill();
         ctx!.shadowBlur = 0;
         return true;
@@ -140,56 +175,81 @@ const f = content[lang].field;
       for (const n of nodes) {
         const p = ease((t - n.born) / 450);
         if (p <= 0) continue;
-        const near = Math.max(0, 1 - Math.hypot(n.x - mouse.x, n.y - mouse.y) / 160);
+        const near = Math.max(0, 1 - Math.hypot(n.x - mouse.x, n.y - mouse.y) / 150);
         const breathe = reduce ? 0 : Math.sin(now / 1400 + n.phase) * 0.08;
         const glow = Math.max(n.heat, near);
-        const isEnd = n.layer === 0 || n.layer === LAYER_N.length - 1;
-        const r = (isEnd ? 4.2 : 3.2) * p * (1 + glow * 0.5);
-        const col = n.layer === LAYER_N.length - 1 ? CYAN : VIOLET;
+        const r = (n.layer === LAST ? 3.6 : n.layer === 0 ? 2.6 : 3) * p * (1 + glow * 0.5);
+        const col = n.layer === LAST ? CYAN : VIOLET;
         if (glow > 0.05) {
           ctx!.fillStyle = rgba(col, 0.12 * glow);
           ctx!.beginPath(); ctx!.arc(n.x, n.y, r * 4.5, 0, Math.PI * 2); ctx!.fill();
         }
         ctx!.fillStyle = rgba(col, Math.min(1, 0.45 + breathe + glow * 0.55));
         ctx!.beginPath(); ctx!.arc(n.x, n.y, r, 0, Math.PI * 2); ctx!.fill();
-        ctx!.strokeStyle = rgba(col, 0.35 * p);
+        ctx!.strokeStyle = rgba(col, 0.32 * p);
         ctx!.lineWidth = 1;
         ctx!.beginPath(); ctx!.arc(n.x, n.y, r + 3, 0, Math.PI * 2); ctx!.stroke();
         n.heat *= 0.965;
       }
 
-      // Etiquetas de cada capa
+      // Halo de la foto: se enciende cuando llega una respuesta
+      const hp = ease((t - BUILD_END + 900) / 700);
+      if (hp > 0) {
+        if (halo > 0.03) {
+          const gr = ctx!.createRadialGradient(cx, cy, R0, cx, cy, R0 + 46);
+          gr.addColorStop(0, rgba(CYAN, 0.22 * halo)); gr.addColorStop(1, rgba(CYAN, 0));
+          ctx!.fillStyle = gr;
+          ctx!.beginPath(); ctx!.arc(cx, cy, R0 + 46, 0, Math.PI * 2); ctx!.fill();
+        }
+        ctx!.strokeStyle = rgba(CYAN, (0.18 + halo * 0.6) * hp);
+        ctx!.lineWidth = 1.5;
+        ctx!.beginPath(); ctx!.arc(cx, cy, R0 + 10, 0, Math.PI * 2); ctx!.stroke();
+        halo *= 0.955;
+      }
+
+      // Etiquetas de cada anillo, a la izquierda de la foto. En móvil no caben sin tapar texto.
       ctx!.font = '500 11px "Geist Mono Variable", ui-monospace, monospace';
-      ctx!.textAlign = 'center';
-      LAYER_NAMES.forEach((name, l) => {
-        const p = ease((t - (250 + l * 260)) / 600);
-        if (p <= 0) return;
-        const hx = lx(l);
-        const a = 0.32 + labelHeat[l] * 0.6;
-        ctx!.fillStyle = l === LAYER_NAMES.length - 1 ? rgba(CYAN, a * p) : rgba(VIOLET, a * p);
-        ctx!.fillText(name, Math.min(Math.max(hx, 40), W - 40), H * 0.86);
+      ctx!.textAlign = 'center'; ctx!.textBaseline = 'middle';
+      if (W >= 700) LAYER_NAMES.forEach((name, l) => {
+        const p = ease((t - ringBorn(l)) / 600);
+        if (p <= 0 || !radii[l]) return;
+        const r = radii[l] + (radii[l - 1] ? (radii[l - 1] - radii[l]) / 2 : 30);
+        let x = cx + Math.cos(LABEL_ANGLE) * r, y = cy + Math.sin(LABEL_ANGLE) * r;
+        if (x < 48) { // si no cabe, baja por el anillo hasta donde sí cabe
+          const dx = cx - 48;
+          if (r <= dx) return;
+          x = 48; y = cy + Math.sqrt(r * r - dx * dx);
+        }
+        if (y > H - 16) return;
+        const a = 0.42 + labelHeat[l] * 0.55;
+        ctx!.fillStyle = rgba(l === LAST ? CYAN : VIOLET, a * p);
+        ctx!.fillText(name, x, y);
         labelHeat[l] *= 0.97;
       });
 
       if (running && !reduce) raf = requestAnimationFrame(frame);
     }
 
-    build();
+    build(true);
     raf = requestAnimationFrame(frame);
 
-    // Cuando alguien le pregunta algo a la ficha, el agente "trabaja": ráfaga de pulsos.
+    // Cuando alguien le pregunta algo a la ficha, el agente "trabaja": ráfaga de pulsos hacia la foto.
     window.addEventListener('mell:ask', () => {
       if (reduce) return;
-      const now = performance.now();
-      for (let k = 0; k < 6; k++) setTimeout(() => spawn(performance.now(), k % 3 === 2 ? CYAN : VIOLET, rand(1.0, 1.35)), k * 90);
-      lastSpawn = now;
+      for (let k = 0; k < 6; k++) setTimeout(() => spawn(performance.now(), k % 3 === 2 ? CYAN : VIOLET, rand(1.05, 1.4)), k * 90);
+      lastSpawn = performance.now();
     });
 
+    // Si cambia el tamaño o la foto se mueve (fuentes, ventana), se rearma sin repetir la animación.
     let resizeTimer = 0;
-    new ResizeObserver(() => {
+    const rebuild = () => {
       clearTimeout(resizeTimer);
-      resizeTimer = window.setTimeout(() => { build(); start -= 1e6; if (reduce) frame(0); }, 150);
-    }).observe(canvas);
+      resizeTimer = window.setTimeout(() => { build(false); if (reduce) frame(0); }, 150);
+    };
+    const ro = new ResizeObserver(rebuild);
+    ro.observe(canvas);
+    if (avatar) ro.observe(avatar);
+    document.fonts?.ready.then(() => { const a = avatar?.getBoundingClientRect(), c = canvas.getBoundingClientRect(); if (a && Math.abs(a.left - c.left + a.width / 2 - cx) > 2) rebuild(); });
 
     const host = canvas.parentElement!;
     host.addEventListener('pointermove', (e) => {
